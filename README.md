@@ -173,6 +173,10 @@ and offers **Restart your agent now** (`force-restart:hermes`); the guardian doe
 messages back (replies not starting) for `GUARDIAN_DRAIN_FORCE_MIN` (10). A unit systemd restarted `CRASH_LOOP_RESTARTS`
 (3) times in 15 min is reported as crash-looping with its last error, and the guardian asks the repair chat for the cause
 instead of restarting it again. `wizard-run-keeper.service` (where installed) is checked by its socket and restartable.
+The **App installer** (Runtipi's `runtipi` container, `RUNTIPI_CONTAINER`; only where `$RUNTIPI_ROOT/docker-compose.yml`
+exists) is checked with `docker inspect`; **Start the app installer** runs App Manager's `wam runtipi-start` (starts the
+queue and database first, and creates the container again when Docker holds a stale task; `docker start` on an older
+App Manager), so after a lost boot race it comes back with one tap or by the guardian (wizard-app-manager#1165).
 The guardian also restarts `wizard-troubleshooter.service` when `/troubleshoot/api/ping` misses two minutes in a row,
 report-only mode included (`TROUBLESHOOT_UNIT=''` turns that off). The repair chat never sends the owner to Telegram,
 a console, SSH or another tool. A box whose Hermes runs as the `hermes-agent` app has no host Hermes port: `HERMES_PORT=0`
