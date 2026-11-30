@@ -75,6 +75,8 @@ test('running is fine, unhealthy is not, and a box without Runtipi has no such c
   assert.equal(node(CHECK, b.env).c.ok, true);
   b = box({ state: { Status: 'running', Running: true, ExitCode: 0, Health: { Status: 'unhealthy' } } });
   assert.match(node(CHECK, b.env).c.detail, /not answering its health check/);
+  b = box({ state: { Status: 'restarting', Running: true, Restarting: true, ExitCode: 1 } });
+  assert.match(node(CHECK, b.env).c.detail, /keeps crashing/);
   b = box({});
   assert.match(node(CHECK, b.env).c.detail, /missing/);
   fs.rmSync(path.join(b.env.RUNTIPI_ROOT, 'docker-compose.yml'));
