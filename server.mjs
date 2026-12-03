@@ -11,7 +11,7 @@ import { CONFIG, runChecks, ACTIONS, doAction, logIncident, readIncidents, lastA
 import { startRepair, loadConv, listConvs, busy, stopRepair, bridgeToken, bridgeRequest, decideApproval, attachmentFile } from './lib/repair.mjs';
 import { plansOn, planState, listPlans, approvePlan, dismissPlan, undoPlan } from './lib/repair-plan.mjs';
 import { toolDefs } from './lib/toolloop.mjs';
-import { listing as switchListing, setSwitch } from './lib/switches.mjs';
+import { listing as switchListing, setSwitch, SWITCHES, switchOn } from './lib/switches.mjs';
 import { allSignins, engineOrder, ENGINES, selectedEngine, saveEngine, appLink, META, claudePlace } from './lib/providers.mjs';
 import { TERMINAL_STEPS } from './lib/agent-signin.mjs';
 
@@ -298,7 +298,7 @@ const handler = async (req, res) => {
       let body = ''; try { body = SHELL_WEB ? fs.readFileSync(path.join(SHELL_WEB, KIT[km[1]][0]), 'utf8') : ''; } catch {}
       return send(res, 200, body || '/* shell kit unavailable: system colours */', { 'Content-Type': `${KIT[km[1]][1]}; charset=utf-8`, 'Cache-Control': 'no-cache' });
     }
-    if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/' || p === '/index.html')) return send(res, 200, fs.readFileSync(PAGE, 'utf8').replace('__TROUBLESHOOT_PAGE_KEY__', PAGE_KEY), {
+    if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/' || p === '/index.html')) return send(res, 200, fs.readFileSync(PAGE, 'utf8').replace('__TROUBLESHOOT_PAGE_KEY__', PAGE_KEY).replace('__TROUBLESHOOT_SWITCHES__', SWITCHES.filter(w => switchOn(w.id)).map(w => w.id).join(' ')), {
       'Content-Security-Policy': `default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'${FRAMERS}`,
     });
     if ((req.method === 'GET' || req.method === 'HEAD') && p === '/api/ping') return send(res, 200, { ok: true });
