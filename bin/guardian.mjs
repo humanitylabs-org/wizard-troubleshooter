@@ -12,7 +12,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { CONFIG, CHECKS, ACTIONS, runChecks, doAction, deployInProgress, lastAgentRelease, logIncident, run, hermesRestartState } from '../lib/checks.mjs';
-import '../lib/switches.mjs'; // clears stored values of retired switches
+import { switchOn } from '../lib/switches.mjs'; // loading it also clears stored values of retired switches
 import { listPlans } from '../lib/repair-plan.mjs';
 import { gatherEvidence, nameCause, causeKey, causeText, limitActive, agentHealth, hotfixIssue, fileHotfix, fixLive } from '../lib/outage-cause.mjs';
 
@@ -181,7 +181,7 @@ async function postOnce(s, problem, body, now) {
 // plan waiting for his OK is a decision only he can make; otherwise the repair chat is where he picks it up.
 export function stuckText(labels, hours, plan) {
   const head = `**${labels.join(', ')} ${labels.length > 1 ? 'have' : 'has'} not been working for ${hours} hours, and Wizard could not fix ${labels.length > 1 ? 'them' : 'it'} by itself.**`;
-  return plan ? `${head} A repair is ready and needs your OK: open the Troubleshooter and tap Approve and run on "${plan.title}": /troubleshoot/${plan.conv ? `#r=${plan.conv}` : ''}`
+  return plan ? `${head} A repair is ready and needs your OK: open the Troubleshooter and tap Approve and run on "${plan.title}": /troubleshoot/${plan.conv ? `#${switchOn('fresh-chat') ? 'open' : 'r'}=${plan.conv}` : ''}`
     : `${head} Open the Troubleshooter and tell its repair chat what you see: /troubleshoot/`;
 }
 function waitingPlan() {
