@@ -450,13 +450,15 @@ async function main() {
   const replyDown = core.find(c => c.id === 'agent-reply') || core.find(c => c.id === 'agent-signin');
   const signinFix = status.checks.find(c => c.id === 'agent-signin')?.howToFix || '';
   const serverLogin = status.checks.find(c => c.id === 'agent-signin')?.login === 'server';
+  // #75: the provider refused the request (e.g. Claude's 400): not a sign-in, so never "sign in again" or "pay".
+  const refused = !!replyDown?.rejected;
   if (replyDown && s.outage) {
-    const how = serverLogin ? `${signinFix} Details: /troubleshoot/` : 'Open the Troubleshooter and tap Sign in again to reconnect your account from this device: /troubleshoot/';
+    const how = refused ? 'Signing in again will not change this. Details: /troubleshoot/' : serverLogin ? `${signinFix} Details: /troubleshoot/` : 'Open the Troubleshooter and tap Sign in again to reconnect your account from this device: /troubleshoot/';
     await postOnce(s, 'signin', `**Wizard can't reply: ${bare(replyDown.detail)}.** ${replyDown.id === 'agent-signin' && !serverLogin ? 'Open the Troubleshooter: /troubleshoot/' : how}`, now);
   }
   if (replyDown && !DRY && !s.outage?.repairStarted) {
-    const r = await startAiRepair(`Wizard can't reply: ${replyDown.detail} Check which sign-in expired. Do not restart services to fix a sign-in. ${serverLogin ? `The agent's sign-in is the server's own Claude login, which the Claude app cannot renew; tell the owner: ${signinFix}` : 'Explain how to reconnect through the connection app from the phone.'} Do not change credentials.`);
-    if (r?.id) { s.lastAiRepair = now; s.outage.repairStarted = r.id; logIncident({ kind: 'repair-started', conversation: r.id, text: `Wizard can't reply. A backup repair chat has started; sign in again from the Troubleshooter.` }); }
+    const r = await startAiRepair(refused ? `Wizard can't reply: ${replyDown.detail} Find out from the agent's logs why ${replyDown.provider || 'the provider'} refused the request. Do not tell the owner to pay, buy credits or sign in again, and do not change credentials or billing settings.` : `Wizard can't reply: ${replyDown.detail} Check which sign-in expired. Do not restart services to fix a sign-in. ${serverLogin ? `The agent's sign-in is the server's own Claude login, which the Claude app cannot renew; tell the owner: ${signinFix}` : 'Explain how to reconnect through the connection app from the phone.'} Do not change credentials.`);
+    if (r?.id) { s.lastAiRepair = now; s.outage.repairStarted = r.id; logIncident({ kind: 'repair-started', conversation: r.id, text: refused ? `Wizard can't reply. A backup repair chat has started to find out why ${replyDown.provider || 'the AI provider'} refused it.` : `Wizard can't reply. A backup repair chat has started; sign in again from the Troubleshooter.` }); }
   }
 
   // Replies not starting while Hermes looks healthy: the repair chat first, the owner only for the restart itself.
