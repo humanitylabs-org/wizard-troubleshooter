@@ -19,6 +19,7 @@ test('fresh-chat is an app switch, off by default, linked to #73', () => {
   const w = SW.listing().switches.find(s => s.id === 'fresh-chat');
   assert.ok(w, 'listed');
   assert.equal(w.default, false);
+  assert.equal(w.reason, 'preference', 'DECISIONS #119: a kept switch names its reason');
   assert.equal(w.on, false);
   assert.deepEqual(w.issues, ['humanitylabs-org/wizard-troubleshooter#73']);
 });
