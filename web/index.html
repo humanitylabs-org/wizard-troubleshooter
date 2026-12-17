@@ -225,6 +225,8 @@ try { if (window.parent !== window) window.parent.postMessage({ type: 'wizard-tr
   const WA = window.WizardApp || null; // absent when the shell is down: the page still works, in system colours
   // All repair chats behave as a fresh-chat flow (#73, on for everyone): every open is a fresh chat; New chat and
   // Repair chats sit in the header; a running repair shows as a banner instead of taking over the screen.
+  // The server still names any switches that are on in this meta tag (lib/switches.mjs); drop it from the DOM.
+  document.querySelector('meta[name="wizard-troubleshoot-switches"]')?.remove();
   // A connection app's page: same origin (/wizard-claude/), its own HTTPS port, or its App Store page when missing.
   // Another origin opens in a new tab: the shell can't host it in its own window.
   const appLink = (a, label, cls) => {
