@@ -1,4 +1,4 @@
-// #73 fresh-chat switch, in a real browser at phone size.
+// #73: every open is a fresh chat (on for everyone), in a real browser at phone size.
 // Usage: start server.mjs hermetically (tests/ui/run-qa.mjs env) with CLAUDE_BIN pointing at a fake Claude that takes
 // ~40 s to answer, then: PLAYWRIGHT=<playwright module> node tests/ui/fresh-chat-qa.cjs http://127.0.0.1:<port> <state dir> [outdir]
 const fs = require('fs'), path = require('path');
@@ -6,7 +6,6 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
 const [B, STATE, OUT = '.'] = process.argv.slice(2);
 const H = { 'Content-Type': 'application/json', 'X-Wizard-Troubleshoot': '1' };
 const api = (p, body) => fetch(`${B}/troubleshoot/api/${p}`, body ? { method: 'POST', headers: H, body: JSON.stringify(body) } : {}).then(r => r.json());
-const flip = on => fetch(`${B}/troubleshoot/api/switches`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Wizard-Switch': '1' }, body: JSON.stringify({ id: 'fresh-chat', on }) }).then(r => r.json());
 const r = [];
 const ok = (n, c) => { r.push(`${c ? 'PASS' : 'FAIL'} ${n}`); console.log(`${c ? 'PASS' : 'FAIL'} ${n}`); };
 const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise(z => setTimeout(z, 250)); } return false; };
@@ -15,7 +14,6 @@ const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now(
   const conv = path.join(STATE, 'conversations'); fs.mkdirSync(conv, { recursive: true });
   const at = new Date(Date.now() - 3600e3).toISOString();
   fs.writeFileSync(path.join(conv, 'a1a1a1a1a1a1a1a1.json'), JSON.stringify({ id: 'a1a1a1a1a1a1a1a1', title: 'The agent stopped answering', origin: 'guardian', createdAt: at, updatedAt: at, events: [{ type: 'text', role: 'owner', text: 'The agent stopped answering', seq: 1, at }, { type: 'text', role: 'agent', engine: 'claude', text: 'Restarted it; it answers again.', seq: 2, at }, { type: 'end', seq: 3, at }] }));
-  await flip(true);
   const br = await chromium.launch({ executablePath: process.env.CHROME || undefined });
   const ctx = await br.newContext({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   const p = await ctx.newPage();
@@ -72,11 +70,6 @@ const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now(
   ok('1: a link the shell sends to an open window (hash only) opens that chat', await until(async () => /Restarted it/.test(await p.locator('#log').textContent()) && !new URL(p.url()).hash));
   await p.locator('#newBtn').tap(); await until(fresh);
   ok('the System details sheet no longer holds earlier chats', await (async () => { await p.locator('#pill').tap(); await p.waitForTimeout(1200); const h = await vis('#pastWrap'); await p.locator('#closeSheet').tap(); return !h; })());
-  // Switch off: exactly the old page.
-  await flip(false);
-  await p.goto(B + '/about-blank-start'); await p.goto(B + '/troubleshoot/#r=a1a1a1a1a1a1a1a1');
-  ok('off: no header buttons', await until(async () => (await p.locator('#log .ts-msg').count()) > 0) && !(await vis('#newBtn')) && !(await vis('#chatsBtn')));
-  ok('off: #r= reopens the old chat as before', /Restarted it/.test(await p.locator('#log').textContent()) && new URL(p.url()).hash === '#r=a1a1a1a1a1a1a1a1');
   await br.close();
   fs.writeFileSync(path.join(OUT, 'fresh-chat-qa.txt'), r.join('\n') + '\n');
   process.exitCode = r.some(x => x.startsWith('FAIL')) ? 1 : 0;

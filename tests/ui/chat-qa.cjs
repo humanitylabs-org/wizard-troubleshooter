@@ -47,13 +47,13 @@ const B = process.argv[2], OUT = process.argv[3] || '.';
   ok('back closes sheet', !(await p.locator('#sheet[open]').count()));
   await p.reload(); await p.waitForTimeout(1500);
   ok('reload restores conversation', (await p.locator('.ts-msg.ts-agent').count()) === 1);
-  // Past repair chats: listed in the details sheet with their first line; tapping one opens it.
+  // Past repair chats: now their own "Repair chats" list, reached from the header button.
   await p.locator('[data-new]').tap(); await p.waitForTimeout(500);
   ok('Something else brings back the one-tap buttons', await p.locator('#welcome').isVisible() && (await p.locator('.ts-chips .ts-chip').count()) === 4 && !(await p.locator('.ts-msg').count()));
-  await p.locator('#pill').tap(); await p.waitForSelector('#sheet[open] .ts-past');
-  ok('details list the past chat with its first line', /My Wizard is down/.test(await p.locator('#past .ts-past').first().textContent()));
-  await p.locator('#past .ts-past').first().tap(); await p.waitForTimeout(1200);
-  ok('past chat opens with the sheet closed', !(await p.locator('#sheet[open]').count()) && (await p.locator('.ts-msg.ts-agent').count()) === 1 && /#r=[a-f0-9]{16}/.test(p.url()));
+  await p.locator('#chatsBtn').tap(); await p.waitForSelector('.ts-item');
+  ok('Repair chats lists the past chat with its first line', /My Wizard is down/.test(await p.locator('.ts-item').first().textContent()));
+  await p.locator('.ts-item').first().tap(); await p.waitForTimeout(1200);
+  ok('past chat opens with the list closed', !(await p.locator('#chats').isVisible()) && (await p.locator('.ts-msg.ts-agent').count()) === 1);
   const d = await br.newPage({ viewport: { width: 1280, height: 860 } });
   await d.goto(B + '/troubleshoot/'); await d.waitForSelector('.ts-seg'); await d.waitForTimeout(800);
   await d.screenshot({ path: `${OUT}/desktop.png` });
