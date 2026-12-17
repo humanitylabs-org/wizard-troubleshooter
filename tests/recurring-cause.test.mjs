@@ -76,7 +76,7 @@ test('the Agent Service limit counts only when it covers the looping route', () 
 test('the recurring-cause switch is gone: no switch listed, unknown to POST, its stored value cleared', () => {
   const l = SW.listing();
   assert.equal(l.contract, 'wizard.app-switches/1');
-  assert.deepEqual(l.switches, []);
+  assert.ok(!l.switches.some(w => w.id === 'recurring-cause'));
   assert.throws(() => SW.setSwitch('recurring-cause', true));
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.TROUBLESHOOT_STATE, 'switches.json'), 'utf8')), { other: true });
 });
@@ -154,7 +154,7 @@ test('fixture storm, report-only: says what it would do and files nothing', asyn
 });
 
 // ---- the switch endpoint (wizard.app-switches/1) and the page's one status ----
-test('GET/POST /troubleshoot/api/switches serves an empty list; the page shows the named cause', async t => {
+test('GET/POST /troubleshoot/api/switches no longer lists recurring-cause; the page shows the named cause', async t => {
   const state = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'rc-http-'));
   const base = { ...process.env };
   for (const k of Object.keys(base)) if (/^(TROUBLESHOOT_|GUARDIAN_|WAS_|TS_|TAILSCALE_|GATEWAY_|AUTH_|SHELL_|AGENT_|HERMES_|CLAUDE_|CHATGPT_|TINFOIL_|WIZARD_|DOCKER_)/.test(k)) delete base[k];
@@ -176,7 +176,7 @@ test('GET/POST /troubleshoot/api/switches serves an empty list; the page shows t
   let [code, l] = await call('GET', 'switches');
   assert.equal(code, 200);
   assert.equal(l.contract, 'wizard.app-switches/1');
-  assert.deepEqual(l.switches, []);
+  assert.ok(!l.switches.some(w => w.id === 'recurring-cause'));
   assert.equal((await call('POST', 'switches', { id: 'recurring-cause', on: true }))[0], 403, 'a flip needs X-Wizard-Switch: 1 (or the page header)');
   assert.equal((await call('POST', 'switches', { id: 'recurring-cause', on: false }, { 'X-Wizard-Switch': '1' }))[0], 400, 'the retired switch is unknown');
   const st = (await call('GET', 'status'))[1];

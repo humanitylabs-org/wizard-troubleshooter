@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <meta name="wizard-troubleshoot-page" content="__TROUBLESHOOT_PAGE_KEY__">
+<meta name="wizard-troubleshoot-switches" content="__TROUBLESHOOT_SWITCHES__">
 <title>Fix Wizard</title>
 <!-- Unified design: the shell's own tokens and kit, so the page follows the selected skin (and My skin) like every
      other app. WizardApp (app-client.js) pushes live skin changes and layers the skin stylesheets. This service reads
@@ -137,6 +138,22 @@ body.ts-diagnosed #reconnect { flex: 1; overflow: auto; padding: 24px 20px; max-
 #reconnect ol { padding-left: 3ch; margin: 18px 0; }
 #reconnect li { margin: 0 0 10px; }
 #reconnect .ts-act { display: flex; justify-content: center; width: 100%; min-height: 48px; background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
+/* fresh-chat switch (#73): New chat and Repair chats in the header, a running-repair banner, the list as its own view. */
+.ts-hbtn { flex: none; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text); cursor: pointer; }
+.ts-hbtn svg { width: 21px; height: 21px; }
+@media (hover: hover) { .ts-hbtn:hover { background: var(--fill); } }
+.ts-banner { display: flex; align-items: center; gap: 10px; font-size: 14px; background: var(--fill); border: 1px solid var(--line); border-radius: var(--radius-tile); padding: 8px 8px 8px 12px; margin-bottom: 12px; }
+.ts-banner > span:nth-child(2) { flex: 1; min-width: 0; }
+.ts-banner .ts-act { min-height: 36px; }
+#chats { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.ts-list { max-width: 680px; margin: 0 auto; padding: 4px 16px max(16px, env(safe-area-inset-bottom)); }
+.ts-list h2 { font-size: 20px; margin: 4px 0 10px; }
+.ts-item { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 12px 2px; min-height: 56px; cursor: pointer; }
+.ts-item .ts-m { flex: 1; min-width: 0; }
+.ts-item .ts-t, .ts-item .ts-small { display: block; }
+.ts-item .ts-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts-item .ts-dot { margin-top: 7px; }
+.ts-empty { color: var(--muted); padding: 12px 2px; }
 #reconnect .ts-something { display: block; margin: 24px auto 0; padding: 8px; background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; }
 </style>
 </head>
@@ -145,10 +162,14 @@ body.ts-diagnosed #reconnect { flex: 1; overflow: auto; padding: 24px 20px; max-
   <a class="ts-back" id="back" href="/wizard-os-home/" aria-label="Back to Wizard">‹</a>
   <h1>Fix Wizard</h1>
   <button class="ts-pill" id="pill" type="button" aria-label="Show system details"><span class="ts-dot" id="pillDot"></span><span id="pillText">Checking…</span></button>
+  <button class="ts-hbtn" id="chatsBtn" type="button" aria-label="Repair chats" title="Repair chats" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></button>
+  <button class="ts-hbtn" id="newBtn" type="button" aria-label="New chat" title="New chat" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
 </header>
 
 <div id="reconnect" class="ts-signin" role="status" hidden></div>
+<div id="chats" hidden><div class="ts-list"><h2>Repair chats</h2><div id="chatList"></div></div></div>
 <div id="scroll"><div class="ts-wrap">
+  <div class="ts-banner" id="runBanner" role="status" hidden><span class="ts-spin"></span><span>A repair is still running</span><button class="ts-act" type="button" id="runOpen">Open it</button></div>
   <section class="ts-welcome" id="welcome">
     <div class="ts-big">What's wrong?</div>
     <div class="ts-sub">Tell me and I'll fix it, even when Wizard's normal chat is down.</div>
@@ -201,6 +222,10 @@ try { if (window.parent !== window) window.parent.postMessage({ type: 'wizard-tr
   const H = { 'Content-Type': 'application/json', 'X-Wizard-Troubleshoot': '1' };
   const NAMES = { claude: 'Claude', chatgpt: 'ChatGPT', tinfoil: 'Tinfoil' };
   const WA = window.WizardApp || null; // absent when the shell is down: the page still works, in system colours
+  // Owner feature switches that are on, put in the page by the server (lib/switches.mjs).
+  const ON = (() => { const m = document.querySelector('meta[name="wizard-troubleshoot-switches"]'), v = m ? m.content : ''; if (m) m.remove(); return new Set(v.split(/\s+/).filter(Boolean)); })();
+  // fresh-chat (#73): every open is a fresh chat; New chat and Repair chats in the header; a running repair is a banner.
+  const FRESH = ON.has('fresh-chat');
   // A connection app's page: same origin (/wizard-claude/), its own HTTPS port, or its App Store page when missing.
   // Another origin opens in a new tab: the shell can't host it in its own window.
   const appLink = (a, label, cls) => {
@@ -234,24 +259,28 @@ try { if (window.parent !== window) window.parent.postMessage({ type: 'wizard-tr
   });
   async function loadEngines() { try { const r = await api('engines'); setEngines(r.engines, r.selected); } catch {} }
 
-  // Back: one step at a time. Details sheet → chat → Wizard.
+  // Back: one step at a time. Details sheet → chat → Wizard. With fresh-chat: sheet → earlier chat → Repair chats →
+  // fresh chat → Wizard (each view below the fresh chat is its own history entry).
   const sheetOpen = () => $('sheet').open;
+  let view = 'home';
+  const inView = () => FRESH && view !== 'home';
   $('back').addEventListener('click', e => {
     if (sheetOpen()) { e.preventDefault(); closeSheet(); return; }
+    if (inView()) { e.preventDefault(); history.back(); return; }
     if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) { e.preventDefault(); history.back(); }
   });
   function openSheet() {
     if (sheetOpen()) return;
     $('fixMsg').textContent = '';
     $('sheet').showModal(); history.pushState({ sheet: 1 }, '', location.href);
-    refresh(true, true); loadPast(); loadIncidents();
+    refresh(true, true); if (!FRESH) loadPast(); loadIncidents();
   }
   function closeSheet() { if (sheetOpen()) $('sheet').close(); }
   // However it closes (Done, Esc, outside tap, Back), drop the sheet's own history entry.
   $('sheet').addEventListener('close', () => { if (history.state?.sheet) history.back(); });
   addEventListener('popstate', () => { if (sheetOpen()) $('sheet').close(); });
   // The window's Back (shell) closes the sheet first.
-  try { WA?.back?.register?.({ canGoBack: () => sheetOpen(), back: () => { if (!sheetOpen()) return false; closeSheet(); return true; } }); } catch {}
+  try { WA?.back?.register?.({ canGoBack: () => sheetOpen() || inView(), back: () => { if (sheetOpen()) { closeSheet(); return true; } if (inView()) { history.back(); return true; } return false; } }); } catch {}
   $('pill').addEventListener('click', openSheet);
   $('closeSheet').addEventListener('click', closeSheet);
   $('sheet').addEventListener('click', e => {
@@ -346,7 +375,7 @@ try { if (window.parent !== window) window.parent.postMessage({ type: 'wizard-tr
       $('acct').innerHTML = s.accounts.map(a => `<div class="ts-row"><span class="ts-dot ${a.ok ? 'ts-ok' : 'ts-bad'}"></span><div class="ts-m">${esc(a.app)}<div class="ts-d">${md(a.ok ? a.detail : a.detail || a.reason)}</div></div>${a.ok || !a.open ? '' : appLink(a, a.installed === false ? 'Get app' : 'Sign in', '')}</div>`).join('');
     }
     paintReconnect(s.reconnect);
-    if (s.repair && !current) openConv(s.repair.convId);
+    if (FRESH) paintBanner(); else if (s.repair && !current) openConv(s.repair.convId);
   }
   async function refresh(fresh, accounts) {
     const query = new URLSearchParams();
@@ -448,7 +477,7 @@ try { if (window.parent !== window) window.parent.postMessage({ type: 'wizard-tr
       setRunning(false); refresh(true);
     } catch { polling = setTimeout(poll, 4000); }
   }
-  function openConv(id) { clearTimeout(polling); current = id; seq = 0; log.innerHTML = ''; history.replaceState(history.state, '', '#r=' + id); poll(); }
+  function openConv(id) { clearTimeout(polling); current = id; seq = 0; log.innerHTML = ''; if (!FRESH) history.replaceState(history.state, '', '#r=' + id); poll(); }
   function newChat() {
     clearTimeout(polling); current = null; seq = 0; log.innerHTML = ''; $('welcome').hidden = false;
     history.replaceState(history.state, '', location.pathname + location.search); setRunning(false); refresh(true);
@@ -464,7 +493,7 @@ try { if (window.parent !== window) window.parent.postMessage({ type: 'wizard-tr
     $('input').value = ''; autosize(); pending = []; paintThumbs();
     try {
       const r = await api('repair', { method: 'POST', headers: H, body: JSON.stringify({ id: current, message: message + ctx, engine: selected || 'auto', ...(images.length ? { images: images.map(i => ({ dataUrl: i.dataUrl, name: i.name })) } : {}) }) });
-      if (r.id !== current) { current = r.id; seq = 0; history.replaceState(history.state, '', '#r=' + r.id); }
+      if (r.id !== current) { current = r.id; seq = 0; if (!FRESH) history.replaceState(history.state, '', '#r=' + r.id); }
       seq += 1; // the server's copy of our message; already painted
       poll();
     } catch (e) { setRunning(false); $('input').value = message; pending = images; paintThumbs(); paintEvent({ type: 'note', text: e.message }); }
@@ -553,7 +582,7 @@ try { if (window.parent !== window) window.parent.postMessage({ type: 'wizard-tr
       const last = [...log.querySelectorAll('.ts-msg.ts-owner')].at(-1)?.textContent || '';
       rt.disabled = true; pick(rt.dataset.retry).then(() => say(last)); return;
     }
-    if (e.target.closest('[data-new]')) newChat();
+    if (e.target.closest('[data-new]')) FRESH ? freshChat() : newChat();
   });
   $('send').addEventListener('click', () => running ? api('repair/stop', { method: 'POST', headers: H, body: '{}' }).catch(() => {}) : say($('input').value));
   log.addEventListener('click', e => { const img = e.target.closest('.ts-pics img'); if (img) window.open(img.src, '_blank', 'noopener'); });
@@ -577,8 +606,74 @@ try { if (window.parent !== window) window.parent.postMessage({ type: 'wizard-tr
     closeSheet();
   });
 
-  const m = location.hash.match(/(?:r|past)=([a-f0-9]{16})/);
-  if (m) openConv(m[1]);
+  // fresh-chat views. home: the fresh chat (or the one the owner started on it); list: Repair chats; chat: an earlier
+  // chat opened from the list, the banner or a deep link. The URL never carries a chat, so a frame the shell restores
+  // with its saved hash opens fresh; the one explicit link is #open=<id> (the guardian's post), cleared once used.
+  let homeConv = null;
+  const footer = document.querySelector('footer');
+  function paintBanner() {
+    const r = lastStatus?.repair;
+    $('runBanner').hidden = !(FRESH && r && r.convId !== current && view !== 'list');
+  }
+  function showView(v, id) {
+    const was = view; view = v;
+    const list = v === 'list';
+    $('chats').hidden = !list; $('scroll').hidden = list; footer.hidden = list;
+    if (list) loadChats();
+    else if (v === 'chat') { if (id && id !== current) openConv(id); }
+    else if (was !== 'home') { if (homeConv) { if (homeConv !== current) openConv(homeConv); } else if (current) newChat(); }
+    paintBanner();
+  }
+  function go(v, id) {
+    if (view === 'home') homeConv = current;
+    history.pushState({ tsView: v, id: id || null, depth: (history.state?.depth || 0) + 1 }, '', location.pathname + location.search);
+    showView(v, id);
+  }
+  // From anywhere: an earlier chat, with the list under it so Back walks chat → list → fresh chat.
+  function openEarlier(id) {
+    if (view === 'chat') { history.replaceState({ ...history.state, id }, '', location.pathname + location.search); showView('chat', id); return; }
+    if (view !== 'list') go('list');
+    go('chat', id);
+  }
+  // New chat: back to the fresh chat, from any view. Stops nothing: a running repair keeps going (then its banner shows).
+  function freshChat() {
+    homeConv = null;
+    const d = history.state?.depth || 0;
+    if (view !== 'home' && d > 0) { history.go(-d); return; }
+    if (view !== 'home') showView('home'); else if (current) newChat();
+    paintBanner();
+  }
+  async function loadChats() {
+    $('chatList').innerHTML = '<div class="ts-empty">Loading…</div>';
+    try {
+      const { repairs, running: live } = await api('repairs?limit=50');
+      $('chatList').innerHTML = repairs.length ? repairs.map(r => {
+        const run = r.running || live?.convId === r.id;
+        return `<button class="ts-item" type="button" data-open-conv="${esc(r.id)}"><span class="${run ? 'ts-spin' : 'ts-dot'}"></span><span class="ts-m"><span class="ts-t">${esc(r.first || r.title || 'Repair chat')}</span><span class="ts-small">${esc(when(r.updatedAt || r.createdAt))}${r.origin === 'guardian' ? ' · started automatically' : ''}${run ? ' · running' : ''}</span></span></button>`;
+      }).join('') : '<div class="ts-empty">No repair chats yet.</div>';
+    } catch (e) { $('chatList').innerHTML = `<div class="ts-empty">${esc(e.message)}</div>`; }
+  }
+  if (FRESH) {
+    $('chatsBtn').hidden = false; $('newBtn').hidden = false;
+    $('chatsBtn').addEventListener('click', () => { if (sheetOpen()) closeSheet(); if (view !== 'list') { if (view === 'chat') history.back(); else go('list'); } });
+    $('newBtn').addEventListener('click', freshChat);
+    $('chatList').addEventListener('click', e => { const b = e.target.closest('[data-open-conv]'); if (b) go('chat', b.dataset.openConv); });
+    $('runOpen').addEventListener('click', () => { const r = lastStatus?.repair; if (r) openEarlier(r.convId); });
+    addEventListener('popstate', () => { if (!sheetOpen() && !history.state?.sheet) showView(history.state?.tsView || 'home', history.state?.id); });
+    // A stale #r= / #past= never reopens a chat. Also when the shell points an open window at a link (hash only).
+    const follow = () => {
+      if (!location.hash) return;
+      const link = location.hash.match(/^#open=([a-f0-9]{16})$/);
+      history.replaceState(history.state, '', location.pathname + location.search);
+      if (link) openEarlier(link[1]);
+    };
+    history.replaceState(null, '', location.href);
+    follow();
+    addEventListener('hashchange', follow);
+  } else {
+    const m = location.hash.match(/(?:r|past)=([a-f0-9]{16})/);
+    if (m) openConv(m[1]);
+  }
   refresh(false, false);
   loadEngines();
   setInterval(() => { if (!document.hidden) refresh(false); }, 20000);

@@ -21,6 +21,13 @@ all be down and it still works.
   exposed). `GET /api/repairs?limit=1..50` lists them newest first (date, first line, origin); `GET /api/repair/<id>`
   returns one thread. The page shows them in a quiet left column on wide windows and in a **Sessions** sheet on narrow
   ones; a past session opens read-only (`#past=<id>`), **New session** starts a fresh one.
+- **Fresh chat on open (#73, app switch `fresh-chat`, off by default).** With it on, every open is a fresh chat: the
+  page never writes the chat into the URL and ignores `#r=`/`#past=` (a frame the shell restores can't reopen an old
+  chat). The one deep link is `#open=<id>` (the guardian's "a repair needs your OK" post uses it), cleared once used.
+  The header gets **New chat** (stops nothing that runs) and **Repair chats** (its own view, newest 50, "started
+  automatically" for guardian runs, running ones marked; it leaves System details). A running repair is a banner,
+  "A repair is still running · Open it", instead of taking over. Back walks chat → list → fresh chat → Wizard.
+  Browser check: `tests/ui/fresh-chat-qa.cjs`.
 - **Status**: plain-language checks of every link (Tailscale, HTTPS front door + certificate, sign-in check,
   app screens, Agent Service, Hermes, disk, memory). `node bin/status.mjs --accounts`.
 - **One-tap fixes**: a fixed list of restarts plus "Undo last Agent Service update". No free-form commands.
