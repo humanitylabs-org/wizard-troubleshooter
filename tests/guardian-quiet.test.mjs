@@ -117,7 +117,7 @@ test('a repair plan waiting for the owner is the one thing the 24 h post names',
   await b.minute({ fails: { 'app-addresses': 30 }, fixes: {}, outage: { since: Date.now() - 25 * HOUR, first: ['x'] }, lastAiRepair: Date.now(), rolledBack: {} });
   const [post, ...more] = b.posts();
   assert.equal(more.length, 0);
-  assert.match(post, /A repair is ready and needs your OK: open the Troubleshooter and tap Approve and run on "Correct the remembered Finances address": \/troubleshoot\/#r=feedfacecafe0001/);
+  assert.match(post, /A repair is ready and needs your OK: open the Troubleshooter and tap Approve and run on "Correct the remembered Finances address": \/troubleshoot\/#open=feedfacecafe0001/);
 });
 
 test('one post per problem: once per outage, and not again within a day when it comes back', () => {
