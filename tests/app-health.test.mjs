@@ -70,8 +70,10 @@ test('an app that used up its on-failure restarts counts', () => {
   assert.deepEqual(play([box(2), box(5, 'exited', { policy: 'on-failure' })]).crashed, [1]);
 });
 
-test('the last log line is in time order across stdout and stderr, without colours or secrets', () => {
-  assert.equal(lastLine('2026-12-28T10:00:01Z starting\n2026-12-28T10:00:03Z \n2026-12-28T10:00:02Z \x1b[31mboom token=abcdefghij\x1b[0m'), 'boom token=[redacted]');
+test('the last log line: the newest, the error output when both came together, without colours or secrets', () => {
+  assert.equal(lastLine('2026-12-28T10:00:01Z starting\n2026-12-28T10:00:02Z \x1b[31mboom token=abcdefghij\x1b[0m\n2026-12-28T10:00:03Z '), 'boom token=[redacted]');
+  assert.equal(lastLine('2026-12-28T10:00:02.000200Z starting', '2026-12-28T10:00:02.000100Z PermissionError'), 'PermissionError');
+  assert.equal(lastLine('2026-12-28T10:00:09Z out of memory', '2026-12-28T10:00:02Z old warning'), 'out of memory');
   assert.equal(lastLine(''), '');
   assert.match(crashText({ restarts: 1, exitCode: 137, line: '' }), /exit code 137/);
 });
