@@ -12,9 +12,9 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { CONFIG, CHECKS, ACTIONS, runChecks, doAction, deployInProgress, lastAgentRelease, logIncident, run, hermesRestartState } from '../lib/checks.mjs';
-import '../lib/switches.mjs'; // loading it also clears stored values of retired switches
 import { listPlans } from '../lib/repair-plan.mjs';
 import { gatherEvidence, nameCause, causeKey, causeText, limitActive, agentHealth, hotfixIssue, fileHotfix, fixLive } from '../lib/outage-cause.mjs';
+import { watchApps } from '../lib/app-health.mjs';
 
 const STATE = path.join(CONFIG.stateDir, 'guardian.json');
 const TOKEN = path.join(CONFIG.stateDir, 'guardian.token');
@@ -314,6 +314,8 @@ async function knownCauseDone(s, now) {
 async function main() {
   const s = load();
   const now = Date.now();
+  // Report-only mode (GUARDIAN_ACT=0) still tells the owner: a notification repairs nothing.
+  await watchApps(s, save, now, { dry: process.argv.includes('--dry-run') }).catch(e => console.error(`app health: ${e.message}`));
   if (await deployInProgress()) { console.log('Agent Service update in progress; checking again next minute.'); return; }
   // Hermetic runs (tests, rehearsals) use their own state folder and never touch the real page's unit unless named.
   const selfUnit = process.env.TROUBLESHOOT_UNIT ?? (process.env.TROUBLESHOOT_STATE ? '' : 'wizard-troubleshooter.service');
