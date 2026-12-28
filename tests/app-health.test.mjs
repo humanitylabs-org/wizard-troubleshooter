@@ -48,6 +48,8 @@ test('again only after it ran quietly: a short pause is the same episode, a reco
   const r = play([...loop, ...fixed, ...again]);
   assert.deepEqual(r.crashed, [1, 8]);
   assert.deepEqual(r.recovered, [5]);
+  // The same container came back by itself; one more crash minutes later is not the old loop.
+  assert.deepEqual(play([box(5, 'restarting'), box(7, 'restarting'), box(7), box(7), box(7), box(7), box(8)]).crashed, [1]);
 });
 
 test('stopping a crashing app is not a recovery, and a removed app is forgotten', () => {
@@ -75,7 +77,8 @@ test('the last log line: the newest, the error output when both came together, w
   assert.equal(lastLine('2026-12-28T10:00:02.000200Z starting', '2026-12-28T10:00:02.000100Z PermissionError'), 'PermissionError');
   assert.equal(lastLine('2026-12-28T10:00:09Z out of memory', '2026-12-28T10:00:02Z old warning'), 'out of memory');
   assert.equal(lastLine(''), '');
-  assert.match(crashText({ restarts: 1, exitCode: 137, line: '' }), /exit code 137/);
+  assert.match(crashText({ restarts: 1, exitCode: 137, line: '' }), /logged nothing.*exit code 137/);
+  assert.match(crashText({ restarts: 1, exitCode: 137, line: null }), /could not be read/);
 });
 
 // ---- the real guardian ----
@@ -141,6 +144,14 @@ test('a private app: the owner hears it by name, its log line goes nowhere an ag
   for (const n of [5, 7]) await b.minute(n);
   assert.equal(b.sent[0].arguments.title, 'My Photos keeps crashing');
   assert.doesNotMatch(JSON.stringify([b.sent, b.health(b.woh), b.incidents()]), /PermissionError/);
+});
+
+test('no readable app registry: the log line is not kept anywhere', async t => {
+  const b = await rig(t);
+  fs.writeFileSync(path.join(b.woh, 'apps.json'), 'broken');
+  for (const n of [5, 7]) await b.minute(n);
+  assert.equal(b.health(b.woh).restarting.length, 1);
+  assert.doesNotMatch(JSON.stringify([b.health(b.woh), b.incidents()]), /PermissionError/);
 });
 
 test('a notification that could not be sent is tried again, once it goes through never repeated', async t => {
