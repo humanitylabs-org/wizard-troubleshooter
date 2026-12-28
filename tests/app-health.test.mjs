@@ -127,7 +127,7 @@ test('one notification under the app with its last log line, and the same state 
   assert.equal(b.sent[0].name, 'notify');
   assert.equal(b.sent[0].arguments.app, 'photos');
   assert.equal(b.sent[0].arguments.title, 'My Photos keeps crashing');
-  assert.match(b.sent[0].arguments.message, /restarted 7 times.*\nLast log line: PermissionError: \/data is not writable$/s);
+  assert.match(b.sent[0].arguments.message, /^Last log line: PermissionError: \/data is not writable\nIt has restarted 7 times/);
   for (const d of [b.woh, b.shared]) assert.equal(b.health(d).restarting[0].last_log_line, 'PermissionError: /data is not writable');
   assert.ok(b.incidents().some(i => i.kind === 'outage' && /My Photos keeps crashing/.test(i.text)));
 });
