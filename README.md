@@ -88,7 +88,15 @@ all be down and it still works.
   sign-in to renew, replies stuck until he confirms a restart, or an outage restarts and the repair chat have not
   cleared in 24 h (`GUARDIAN_OWNER_AFTER_H`), naming the one thing to do (approve the waiting repair plan, else open the
   repair chat). One post per problem: once per outage, and not again within a day. Restarts, repairs, pauses, named
-  causes and recoveries go to the incident log and the page only. On by default, rate-limited (#62): it also sends one tiny real message through
+  causes and recoveries go to the incident log and the page only.
+  **Installed apps that keep crashing (#78, switch `app-crash-alerts`, off by default; `lib/app-health.mjs`).** Each
+  minute the guardian reads the restart state of every app container (label `runtipi.appurn`; Wizard's own pieces have
+  their own checks). An app that Docker is waiting to restart on two looks in a row, or that restarted 3 times within
+  5 minutes, gets one notification under that app (the Notifications app's `notify` tool, from `apps.json`) with its
+  last log line (a private app's log line is left out). The next one comes only after the app ran 3 minutes without a restart and broke anew. The state is also
+  written to `app-health.json` beside both `apps.json` files, where the Agent Service's `wizard_apps` tool reads it for
+  agents. The guardian never restarts or repairs an app for this, so report-only mode notifies too.
+  On by default, rate-limited (#62): it also sends one tiny real message through
   the main agent (`Your agent can reply`) at most once an hour while that works (`REPLY_CHECK_EVERY_MIN`, default
   60), again 5 min after a failure, and at once when Hermes has marked its sign-in failed since the last check (a
   chat just failed on it). A failed run (an error, however fast, an empty answer or anything but OK) is a failed
