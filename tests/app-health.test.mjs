@@ -1,4 +1,4 @@
-// #78 (switch app-crash-alerts): the guardian tells the owner once when an installed app keeps restarting. The
+// #78: the guardian tells the owner once when an installed app keeps restarting. The
 // integration tests run the real guardian against a fake `docker` and a fake Notifications app.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -83,7 +83,7 @@ test('the last log line: the newest, the error output when both came together, w
 
 // ---- the real guardian ----
 const listen = (h, where) => new Promise(r => { const s = http.createServer(h); where ? s.listen(where, () => r(s)) : s.listen(0, '127.0.0.1', () => r(s)); });
-async function rig(t, { on = true, answers = true } = {}) {
+async function rig(t, { answers = true } = {}) {
   const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'ah-box-'));
   const state = path.join(dir, 'state'), woh = path.join(dir, 'woh'), shared = path.join(dir, 'runtipi/app-data/wizard-os');
   for (const d of [state, woh, shared]) fs.mkdirSync(d, { recursive: true });
@@ -99,7 +99,6 @@ async function rig(t, { on = true, answers = true } = {}) {
   t.after(() => { api.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const port = String(api.address().port);
   fs.writeFileSync(path.join(woh, 'apps.json'), JSON.stringify({ apps: [{ id: 'notifications', name: 'Notifications', status: 'running', mcp: { url: `http://127.0.0.1:${port}/mcp` } }, { id: 'photos', name: 'My Photos', status: 'running' }] }));
-  if (on) fs.writeFileSync(path.join(state, 'switches.json'), JSON.stringify({ 'app-crash-alerts': true }));
   const docker = path.join(dir, 'docker'), now = path.join(dir, 'containers');
   fs.writeFileSync(docker, `#!${process.execPath}
 const fs = require('fs'), [cmd] = process.argv.slice(2);
@@ -163,19 +162,17 @@ test('a notification that could not be sent is tried again, once it goes through
   assert.equal(b.sent.length, 1);
 });
 
-test('switch off: Docker is not asked, nothing is sent or written, and turning it off removes the shared state', async t => {
-  const b = await rig(t, { on: false });
-  for (const n of [5, 7, 8]) await b.minute(n);
-  assert.equal(b.sent.length, 0);
-  assert.equal(b.health(b.woh), null);
-  assert.ok(!fs.existsSync(path.join(b.dir, 'calls')));
-  fs.writeFileSync(path.join(b.state, 'switches.json'), JSON.stringify({ 'app-crash-alerts': true }));
-  await b.minute(9);
+test('on for everyone: no switch is listed, and a box that had it off still hears about a crashing app', async t => {
+  const b = await rig(t);
+  const stored = path.join(b.state, 'switches.json');
+  fs.writeFileSync(stored, JSON.stringify({ 'app-crash-alerts': false }));
+  for (const n of [5, 7]) await b.minute(n);
+  assert.equal(b.sent.length, 1);
   assert.ok(b.health(b.shared));
-  fs.writeFileSync(path.join(b.state, 'switches.json'), JSON.stringify({ 'app-crash-alerts': false }));
-  await b.minute(9);
-  assert.equal(b.health(b.shared), null);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(b.state, 'guardian.json'), 'utf8')).appHealth, undefined);
+  assert.deepEqual(JSON.parse(fs.readFileSync(stored, 'utf8')), {}, 'the stored switch value is cleared');
+  const { listing, setSwitch } = await import('../lib/switches.mjs');
+  assert.ok(!listing().switches.some(w => w.id === 'app-crash-alerts'));
+  assert.throws(() => setSwitch('app-crash-alerts', false));
 });
 
 test('--dry-run only prints, and Wizard\'s own containers are left to their own checks', async t => {
