@@ -15,6 +15,7 @@ import { CONFIG, CHECKS, ACTIONS, runChecks, doAction, deployInProgress, lastAge
 import { listPlans } from '../lib/repair-plan.mjs';
 import { gatherEvidence, nameCause, causeKey, causeText, limitActive, agentHealth, hotfixIssue, fileHotfix, fixLive } from '../lib/outage-cause.mjs';
 import { watchApps } from '../lib/app-health.mjs';
+import '../lib/switches.mjs'; // clears a box's stored values of retired switches, also when the page server never restarts
 
 const STATE = path.join(CONFIG.stateDir, 'guardian.json');
 const TOKEN = path.join(CONFIG.stateDir, 'guardian.token');

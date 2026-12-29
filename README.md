@@ -89,7 +89,7 @@ all be down and it still works.
   cleared in 24 h (`GUARDIAN_OWNER_AFTER_H`), naming the one thing to do (approve the waiting repair plan, else open the
   repair chat). One post per problem: once per outage, and not again within a day. Restarts, repairs, pauses, named
   causes and recoveries go to the incident log and the page only.
-  **Installed apps that keep crashing (#78, switch `app-crash-alerts`, off by default; `lib/app-health.mjs`).** Each
+  **Installed apps that keep crashing (#78; `lib/app-health.mjs`).** Each
   minute the guardian reads the restart state of every app container (label `runtipi.appurn`; Wizard's own pieces have
   their own checks). An app that Docker is waiting to restart on two looks in a row, or that restarted 3 times within
   5 minutes, gets one notification under that app (the Notifications app's `notify` tool, from `apps.json`) with its
