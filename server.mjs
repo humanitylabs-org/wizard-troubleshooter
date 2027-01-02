@@ -81,7 +81,7 @@ const SHELL_WEB = process.env.SHELL_WEB_DIR || [path.join(process.env.HOME || ''
 const KIT = { 'wizard-tokens.css': ['kit/wizard-tokens.css', 'text/css'], 'wizard-ui.css': ['kit/wizard-ui.css', 'text/css'], 'app-client.js': ['core/app-client.js', 'text/javascript'] };
 const DEV_OPEN = process.env.TROUBLESHOOT_DEV_NO_AUTH === '1'; // local tests only
 // #47: the guardian's one plain status about an outage that keeps coming back, until its fix
-// is live. Only the text and the filed issue reach the page.
+// is live or the outages have stopped for an hour (#82). Only the text and the filed issue reach the page.
 function knownCause() {
   try { const k = JSON.parse(fs.readFileSync(path.join(CONFIG.stateDir, 'guardian.json'), 'utf8')).knownCause; return k?.text ? { text: String(k.text), since: k.since, issue: k.issue || '', url: k.url || '' } : null; } catch { return null; }
 }

@@ -65,6 +65,15 @@ test('without an access log the journal alone names the route; without either, a
   assert.equal(C.nameCause({ loop: null, access: C.parseAccessLog(accessLog(now, { perSecond: 0.2 })), release: null, firstStart: now, now }).kind, 'unknown');
 });
 
+test('the cause line names only what was really done (#82)', () => {
+  const upd = { kind: 'update', release: 'r42' };
+  assert.equal(C.causeText(upd), 'This started right after the last Wizard update.');
+  assert.equal(C.causeText(upd, { filed: false }), "This started right after the last Wizard update; Wizard couldn't ask for a fix.");
+  assert.equal(C.causeText(upd, { rolledBack: false, filed: true }), 'This started right after the last Wizard update; Wizard could not undo that update; a fix is being built.');
+  assert.equal(C.causeText(upd, { rolledBack: true, filed: true }), 'This started right after the last Wizard update; Wizard undid that update; a fix is being built.');
+  assert.doesNotMatch(C.hotfixIssue(upd).body, /could not undo/, 'the filed bug claims no failed undo either');
+});
+
 test('the Agent Service limit counts only when it covers the looping route', () => {
   const cause = { kind: 'client-loop', route: '/wizard/thread-seen' };
   assert.equal(C.limitActive({ client_storm: [{ device: 'x', route: '/wizard/thread-seen', rate: 8 }] }, cause), true);

@@ -237,28 +237,34 @@ async function pauseRestarts(s, c, hold, now, actionsTaken) {
 
 // #47: a repeat outage gets its cause named from the box's own evidence, contained (the
 // Agent Service's per-device limit, or undoing a fresh update), one hotfix filed through the Tracker, and one plain
-// status for the owner (s.knownCause, shown on the Troubleshooter page) until that fix is live. Returns the check ids
-// the containment covers, so the restart loop leaves them alone this run.
+// status for the owner (s.knownCause, shown on the Troubleshooter page) until that fix is live or the outages have
+// stopped for KNOWN_CAUSE_QUIET (#82). Returns the check ids the containment covers, so the restart loop leaves them
+// alone this run.
 const HOTFIX_AGAIN = 24 * HOUR; // one filed hotfix per cause a day, however often it comes back
 const FIX_CHECK_GAP = 30 * 60e3;
 const KNOWN_CAUSE_MAX = 7 * 24 * HOUR;
+const KNOWN_CAUSE_QUIET = HOUR;
 async function containRecurring(s, recurring, now) {
   const contained = new Set();
   if (!recurring.length || s.outage.cause) return contained;
   const ids = recurring.map(c => c.id);
   const starts = ids.flatMap(id => s.outageStarts?.[id] || []).sort((a, b) => a - b);
   const ev = await gatherEvidence(now - RECUR_WINDOW);
-  const release = await lastAgentRelease();
-  const cause = nameCause({ ...ev, release, firstStart: starts[0], now });
+  // An Agent Service update can only take the blame for the Agent Service's own outages (#82: a Wizard screens blip was
+  // blamed on one), and going back to an older release is the guardian's own undo, not an update.
+  const agentStart = ids.includes('agent-service') ? s.outageStarts['agent-service'][0] : 0;
+  const release = agentStart ? await lastAgentRelease() : null;
+  const updated = release && s.rolledBackTo?.['agent-service'] !== release.target ? release : null;
+  const cause = nameCause({ ...ev, release: updated, firstStart: agentStart, now });
   s.outage.cause = cause.kind;
   if (cause.kind === 'unknown') {
     logIncident({ kind: 'cause-unknown', text: `The box's logs don't show yet what keeps stopping ${recurring.map(c => c.label).join(', ')}; the repair chat looks further.` });
     return contained;
   }
   const key = causeKey(cause);
-  let limiting = false, rolledBack = false, containment = '';
+  let limiting = false, rolledBack = null, containment = '';
   if (cause.kind === 'update') {
-    const act = ACTIONS['rollback:agent-service'] && ids.includes('agent-service') && s.rolledBack?.['agent-service'] !== cause.release ? 'rollback:agent-service' : null;
+    const act = ACTIONS['rollback:agent-service'] && s.rolledBack?.['agent-service'] !== cause.release ? 'rollback:agent-service' : null;
     if (act && DRY) { console.log(`[dry-run] keeps coming back right after update ${cause.release}: would ${act}`); containment = 'would undo the last update (report-only)'; }
     else if (act) {
       const r = await doAction(act);
@@ -292,17 +298,21 @@ async function containRecurring(s, recurring, now) {
       else logIncident({ kind: 'hotfix-failed', cause: key, text: `Wizard could not file the fix request: ${String(r.error).slice(0, 200)}` });
     }
   }
-  const text = causeText(cause, { limiting, rolledBack, filed: !!filed });
+  const text = causeText(cause, { limiting, rolledBack, filed: filed ? true : DRY ? null : false });
   logIncident({ kind: 'cause-found', ok: false, cause: key, containment, ...(filed ? { issue: filed.ref } : {}), text });
   if (DRY) { console.log(`[dry-run] cause: ${text}`); return contained; }
   const same = s.knownCause?.key === key;
   s.knownCause = { key, kind: cause.kind, text, since: same ? s.knownCause.since : now, issue: filed?.ref || '', url: filed?.url || '', checkedAt: now };
   return contained; // shown on the Troubleshooter page (s.knownCause); nothing for the owner to do, so no post (#68)
 }
-// The owner's status ends when the filed fix is live (or after a week); checked at most every half hour.
+// The owner's status ends once Wizard has gone KNOWN_CAUSE_QUIET without an outage (#82: a blip's line stayed red for four
+// days while every check was green), when the filed fix is live (checked at most every half hour), or after a week.
 async function knownCauseDone(s, now) {
   const k = s.knownCause;
   if (!k) return;
+  // A line named before #82 has no lastOutage yet: its last failed check says when.
+  if (s.outage) k.lastOutage = now;
+  else if (now - (k.lastOutage ||= Math.max(k.since, ...Object.values(s.failTimes).flat())) >= KNOWN_CAUSE_QUIET) { s.knownCause = null; return; }
   if (now - k.since >= KNOWN_CAUSE_MAX) { s.knownCause = null; return; }
   if (!k.issue || now - (k.checkedAt || 0) < FIX_CHECK_GAP || DRY) return;
   k.checkedAt = now;

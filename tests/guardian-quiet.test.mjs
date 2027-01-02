@@ -17,8 +17,9 @@ const RAW = 'https://box.fixture.ts.net:9300/';
 const listen = (h, where) => new Promise(r => { const s = http.createServer(h); where ? s.listen(where, () => r(s)) : s.listen(0, '127.0.0.1', () => r(s)); });
 
 // A healthy fake box (every link answers) with an app registry, a fake `wam links`, a fake thread poster and a fake
-// Troubleshooter API for the repair chat. Only the app-address check can fail.
-async function box(t, { registered, remembered, wamFixes = false }) {
+// Troubleshooter API for the repair chat. Only the app-address check can fail, and what a test puts in `down` (a path
+// prefix that answers 503). `release(target, at)` installs an Agent Service release.
+async function box(t, { registered = '/money/', remembered = '/money/', wamFixes = false } = {}) {
   const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'gq-box-'));
   const state = path.join(dir, 'state'), home = path.join(dir, 'home'), woh = path.join(home, '.wizard-os'), runtipi = path.join(dir, 'runtipi');
   for (const d of [state, woh, path.join(runtipi, 'app-data/wizard-os'), path.join(home, '.hermes/hermes-agent/venv/bin')]) fs.mkdirSync(d, { recursive: true });
@@ -38,7 +39,9 @@ process.exit(${wamFixes} ? 0 : 1);
   const reports = path.join(dir, 'reports');
   fs.writeFileSync(path.join(home, '.hermes/hermes-agent/venv/bin/python'), `#!${process.execPath}\nconst fs=require('node:fs');fs.appendFileSync(${JSON.stringify(reports)}, '=== post\\n'+fs.readFileSync(process.argv.at(-1),'utf8')+'\\n');\n`, { mode: 0o755 });
   const calls = { repairs: 0 };
+  const down = new Set();
   const h = (q, r) => {
+    if ([...down].some(p => q.url.startsWith(p))) { r.statusCode = 503; return r.end('{}'); }
     const send = b => { r.setHeader('Content-Type', 'application/json'); r.end(JSON.stringify(b)); };
     if (q.url === '/troubleshoot/api/guardian-repair') { calls.repairs++; q.resume(); return send({ id: 'feedfacecafe0001' }); }
     if (q.url.startsWith('/localapi/')) return send({ BackendState: 'Running', Self: { DNSName: 'fixture.' } });
@@ -52,7 +55,7 @@ process.exit(${wamFixes} ? 0 : 1);
   const port = String(api.address().port);
   const env = { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, HOME: home, TROUBLESHOOT_STATE: state, TS_SOCKET: sock, AGENT_PORT: port, HERMES_PORT: port, SHELL_PORT: port,
     GATEWAY_PORT: port, TROUBLESHOOT_PORT: port, AUTH_PORT: '', TAILSCALE_UNIT: '', GATEWAY_UNIT: '', SHELL_CONTAINER: '', AGENT_UNIT: '', HERMES_UNIT: '', RUN_KEEPER_UNIT: '',
-    TROUBLESHOOT_UNIT: '', WAS_RELEASE_ROOT: path.join(dir, 'no-release'), WAS_DEPLOY_BIN: path.join(dir, 'no-deploy'), DOCKER_BIN: '/bin/false', RUNTIPI_ROOT: runtipi,
+    TROUBLESHOOT_UNIT: '', WAS_RELEASE_ROOT: path.join(dir, 'release'), GUARDIAN_EVENT_LOOP_LOG: path.join(dir, 'no-log'), WAS_DEPLOY_BIN: path.join(dir, 'no-deploy'), DOCKER_BIN: '/bin/false', RUNTIPI_ROOT: runtipi,
     WIZARD_OS_HOME: woh, WAM_BIN: wam, TROUBLESHOOTER_REPLY_PROBES: '0', GUARDIAN_THREAD: 'fixture-thread', GUARDIAN_TZ: 'UTC' };
   const minute = async preset => {
     if (preset) fs.writeFileSync(path.join(state, 'guardian.json'), JSON.stringify(preset));
@@ -65,7 +68,12 @@ process.exit(${wamFixes} ? 0 : 1);
   const incidents = () => fs.existsSync(path.join(state, 'incidents.jsonl')) ? fs.readFileSync(path.join(state, 'incidents.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)) : [];
   const saved = () => JSON.parse(fs.readFileSync(path.join(state, 'guardian.json'), 'utf8'));
   const remembers = () => JSON.parse(fs.readFileSync(path.join(state, 'launchers.json'), 'utf8')).paths;
-  return { minute, posts, incidents, saved, remembers, calls, state };
+  const release = (target, at) => {
+    const link = path.join(dir, 'release/current');
+    fs.mkdirSync(path.dirname(link), { recursive: true }); fs.rmSync(link, { force: true }); fs.symlinkSync(target, link);
+    fs.lutimesSync(link, at / 1000, at / 1000);
+  };
+  return { minute, posts, incidents, saved, remembers, calls, state, down, release };
 }
 
 test('the Finances case: remembered `/`, registered `/money/` passes, re-learns `/money/`, and posts nothing', async t => {
@@ -128,4 +136,59 @@ test('one post per problem: once per outage, and not again within a day when it 
   assert.equal(postDue({ posted: { signin: now } }, 'signin', now + 25 * HOUR), true);
   assert.equal(postDue({ posted: { signin: now } }, 'down-app-addresses', now), true, 'another problem is its own post');
   assert.match(stuckText(['Agent Service', 'Secure gateway'], 24, null), /^\*\*Agent Service, Secure gateway have not been working for 24 hours, and Wizard could not fix them by itself\.\*\*/);
+});
+
+// #82 (29 Dec 2026): two Wizard-screens blips in 2 h were blamed on an Agent Service update, and "Wizard could not undo that
+// update; Wizard is asking for a fix" stayed red for four days under "All working": no undo ran, and no fix was asked for.
+const MIN = 60e3, SHELL = '/wizard-os-home/', AGENT = '/wizard/health';
+const secondOutage = (id, now) => ({ fails: {}, fixes: {}, outage: null, lastAiRepair: now, rolledBack: {}, outageStarts: { [id]: [now - 35 * MIN] } });
+// The saved state as if `ms` had passed.
+const later = (v, ms) => JSON.parse(JSON.stringify(v), (k, x) => typeof x === 'number' && x > 1e12 ? x - ms : x);
+
+test('Wizard screens failing twice after an Agent Service update does not blame that update', async t => {
+  const b = await box(t), now = Date.now();
+  b.release('was-37f491c', now - 50 * MIN);
+  b.down.add(SHELL);
+  await b.minute(secondOutage('shell', now));
+  const kinds = b.incidents().map(i => i.kind);
+  assert.ok(kinds.includes('cause-unknown') && !kinds.includes('cause-found') && !kinds.includes('hotfix-failed'), kinds.join());
+  assert.ok(!b.saved().knownCause);
+});
+
+test('the Agent Service failing after its own update is blamed on it, and its line ends after an hour without an outage', async t => {
+  const b = await box(t), now = Date.now();
+  b.release('was-37f491c', now - 50 * MIN);
+  b.down.add(AGENT);
+  await b.minute(secondOutage('agent-service', now));
+  const since = b.saved().knownCause.since;
+  // This box has no undo and no Tracker.
+  assert.equal(b.saved().knownCause.text, "This started right after the last Wizard update; Wizard couldn't ask for a fix.");
+  b.down.clear();
+  await b.minute();
+  await b.minute(later(b.saved(), 50 * MIN));
+  assert.ok(b.saved().knownCause, 'just happened: still shown');
+  b.down.add(AGENT);
+  await b.minute();
+  b.down.clear();
+  await b.minute();
+  await b.minute(later(b.saved(), 50 * MIN));
+  assert.ok(b.saved().knownCause, 'a new outage starts the hour again');
+  assert.ok(b.saved().knownCause.since < since, 'the same line, kept');
+  await b.minute(later(b.saved(), 11 * MIN));
+  assert.equal(b.saved().knownCause, null);
+});
+
+test('going back to the release the guardian itself restored is not an update to blame', async t => {
+  const b = await box(t), now = Date.now();
+  b.release('was-old', now - 50 * MIN);
+  b.down.add(AGENT);
+  await b.minute({ ...secondOutage('agent-service', now), rolledBackTo: { 'agent-service': 'was-old' } });
+  assert.ok(!b.saved().knownCause);
+});
+
+test('a line left by an older guardian goes away on the first check of a box that has long been fine', async t => {
+  const b = await box(t), then = Date.now() - 4 * 24 * HOUR;
+  await b.minute({ fails: {}, fixes: {}, outage: null, lastAiRepair: then, rolledBack: {}, failTimes: { shell: [then] },
+    knownCause: { key: 'update:was-37f491c', kind: 'update', text: 'This started right after the last Wizard update; Wizard could not undo that update; Wizard is asking for a fix.', since: then, issue: '', url: '', checkedAt: then } });
+  assert.equal(b.saved().knownCause, null);
 });
