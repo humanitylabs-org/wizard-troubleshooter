@@ -76,12 +76,15 @@ all be down and it still works.
   (`GUARDIAN_ACCESS_LOG`, Caddy `format json`): one device sending at least 1 request a second and most of one route's
   requests is a client loop. It is contained inside Wizard: when the Agent Service's per-device limit
   (wizard-agent-service#513, `client_storm` in `/wizard/health`) covers that route, restarts of it are held for an hour;
-  when the first outage began within 2 h of an Agent Service update, that update is undone. One hotfix a day per cause
+  when the Agent Service's own first outage began within 2 h of an Agent Service update, that update is undone (an
+  outage of any other check never blames an update, #82). One hotfix a day per cause
   is filed through the WizardOS Tracker on this box (`board_report_bug` on its `/mcp`; `GUARDIAN_TRACKER_URL`, else its
   `apps.json` loopback address; repo `wizard-ux` for a client loop, `wizard-agent-service` for an update,
   `GUARDIAN_HOTFIX_REPO` overrides) with the evidence, never a device address or token. The owner sees one plain status
   ("A phone is resending one request in a loop; Wizard is limiting it; a fix is being built") on the Troubleshooter
-  page (not in the Wizard thread: nothing there for the owner to do, #68), until the filed issue is merged (`ready-to-test`) or closed, or for a week.
+  page (not in the Wizard thread: nothing there for the owner to do, #68), until Wizard has gone an hour without an outage
+  (#82), the filed issue is merged (`ready-to-test`) or closed, or a week has passed. It names only what was really
+  done: nothing about an undo or a fix request that was never tried, and "couldn't" for one that failed.
   Report-only mode says what it would do and files nothing. An Agent Service that answers its front page but is slow with its health check, or
   whose health says Hermes is slow to accept new messages (`queue.hermes_slow_to_accept`), is *busy*, not down:
   never restarted and logged once per episode. The owner's Wizard thread (`GUARDIAN_THREAD`) hears only what he must act on (#68): a
